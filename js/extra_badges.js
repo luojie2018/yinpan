@@ -213,7 +213,8 @@
       'justify-content:center;gap:0;font-size:10px;line-height:14px;overflow:hidden;white-space:nowrap;' +
       'color:var(--c-text-3);border-top:1px solid rgba(255,255,255,.06);margin-top:1px';
 
-    var h = '<div class="qm-badge-l1" style="display:flex;gap:3px;align-items:center">';
+    var h = '<div class="qm-badge-l1" style="display:flex;gap:3px;align-items:center;cursor:pointer" ' +
+      'onclick="event.stopPropagation();window.__qmAnGeju&&window.__qmAnGeju(' + g + ',event)">';
     if (wx) h += '<span class="qm-wx" style="color:var(' + WX_VAR[wx] + ');font-weight:bold">' + wx + '</span>';
     if (tg) h += '<span style="color:var(--c-text-2)">' + tg + '</span>';
     if (gj) h += '<span class="qm-gj" style="color:var(--c-theme)">' + gj + '</span>';
@@ -491,26 +492,56 @@
     var an = (ag[g] || '').charAt(0);
     var dEl = document.getElementById('di' + g);
     var di = dEl ? (dEl.textContent || '').replace(/\s/g, '').charAt(0) : '';
+    var tEl = document.getElementById('tian' + g);
+    var tian = tEl ? (tEl.textContent || '').replace(/\s/g, '').charAt(0) : '';
     if (!GAN_WX[an] || !GAN_WX[di]) return null;
-    return { an: an, di: di, key: an + di };
+    return { an: an, di: di, tian: tian, key: an + di, keyT: tian + di };
+  }
+
+  function ganSpan(ch) {
+    if (!GAN_WX[ch]) return ch || '';
+    return '<span style="color:var(' + WX_VAR[GAN_WX[ch]] + ')">' + ch + '</span>';
+  }
+
+  /* 单段格局正文 */
+  function gejuBlock(headHTML, subHTML, key) {
+    var tb = window.GEJU_81 || {};
+    var e = tb[key];
+    var s = headHTML + subHTML;
+    if (e && e.text) s += plainText(e.text);
+    else s += '<p style="margin:8px 0;color:var(--c-text-4)">' +
+      (window.GEJU_81 ? '该组合无对应格局记录（甲为值符，隐于旬首之下）' : '格局详解加载中…') + '</p>';
+    return s;
   }
 
   function anGejuHTML(g) {
     var d = anGejuData(g);
     if (!d) return '<p style="margin:8px 0">本宫无暗干数据</p>';
-    var tb = window.GEJU_81 || {};
-    var e = tb[d.key];
-    var s = '<div style="font-size:17px;font-weight:bold">第' + g + '宫 暗干格局：' +
-      '<span style="color:var(' + WX_VAR[GAN_WX[d.an]] + ')">' + d.an + '</span>' + d.di + '</div>';
-    s += '<div style="color:var(--c-text-4);margin:2px 0 10px">暗干 ' + d.an + ' 加 本宫地盘 ' + d.di + '</div>';
-    if (e && e.text) s += plainText(e.text);
-    else s += '<p style="margin:8px 0;color:var(--c-text-4)">' +
-      (window.GEJU_81 ? '该组合无对应格局记录（甲为值符，隐于旬首之下）' : '格局详解加载中…') + '</p>';
+    var sep = '<hr style="border:0;border-top:1px dashed rgba(255,255,255,.18);margin:14px 0">';
 
-    /* 顺带给出暗干本身的取象，方便对照 */
+    var s = '<div style="font-size:16px;font-weight:bold;margin-bottom:8px">第' + g + '宫 格局详解</div>';
+
+    /* ① 天盘干 + 地盘干（明格局） */
+    if (d.tian) {
+      s += gejuBlock(
+        '<div style="font-size:15px;font-weight:bold">天盘格局：' + ganSpan(d.tian) + ganSpan(d.di) + '</div>',
+        '<div style="color:var(--c-text-4);margin:2px 0 8px">天盘 ' + d.tian + ' 加 地盘 ' + d.di + '</div>',
+        d.keyT
+      );
+    }
+
+    /* ② 暗干 + 地盘干（暗格局） */
+    s += sep;
+    s += gejuBlock(
+      '<div style="font-size:15px;font-weight:bold">暗干格局：' + ganSpan(d.an) + ganSpan(d.di) + '</div>',
+      '<div style="color:var(--c-text-4);margin:2px 0 8px">暗干 ' + d.an + ' 加 地盘 ' + d.di + '</div>',
+      d.key
+    );
+
+    /* ③ 暗干本身取象 */
     var gf = window.GAN_FULL && window.GAN_FULL[d.an];
     if (gf && gf.text) {
-      s += '<hr style="border:0;border-top:1px dashed rgba(255,255,255,.18);margin:10px 0">';
+      s += sep;
       s += '<div style="font-weight:bold;margin-bottom:4px">暗干 ' + d.an + ' 取象</div>' + plainText(gf.text);
     }
     return s;
