@@ -224,7 +224,8 @@
       var an = ag.charAt(0);
       if (GAN_WX[an]) {
         var agj = gejuName(an, di);
-        h += '<div class="qm-badge-l2" style="display:flex;gap:3px;align-items:center">' +
+        h += '<div class="qm-badge-l2" style="display:flex;gap:3px;align-items:center;cursor:pointer" ' +
+          'onclick="event.stopPropagation();window.__qmAnGeju&&window.__qmAnGeju(' + g + ',event)">' +
           '<span style="color:var(--c-text-3);font-size:9px">暗</span>' +
           '<span class="qm-wx" style="color:var(' + WX_VAR[GAN_WX[an]] + ');font-weight:bold">' + an + '</span>' +
           (agj ? '<span class="qm-agj" style="color:var(--c-theme);opacity:.85">' + agj + '</span>' : '') +
@@ -472,9 +473,85 @@
     t = setTimeout(decorate, 90);
   }
 
+  /* ---------- 暗干格局详解弹窗（自绘，不依赖内核弹窗） ---------- */
+  function plainText(txt) {
+    if (!txt) return '';
+    var lines = String(txt).split(/\n+/), out = '';
+    for (var i = 0; i < lines.length; i++) {
+      var line = lines[i].trim();
+      if (!line) { out += '<div style="height:6px"></div>'; continue; }
+      out += '<p style="margin:3px 0;line-height:1.9;text-indent:2em">' + line + '</p>';
+    }
+    return out;
+  }
+
+  function anGejuData(g) {
+    var ag = anGanMap();
+    if (!ag) return null;
+    var an = (ag[g] || '').charAt(0);
+    var dEl = document.getElementById('di' + g);
+    var di = dEl ? (dEl.textContent || '').replace(/\s/g, '').charAt(0) : '';
+    if (!GAN_WX[an] || !GAN_WX[di]) return null;
+    return { an: an, di: di, key: an + di };
+  }
+
+  function anGejuHTML(g) {
+    var d = anGejuData(g);
+    if (!d) return '<p style="margin:8px 0">本宫无暗干数据</p>';
+    var tb = window.GEJU_81 || {};
+    var e = tb[d.key];
+    var s = '<div style="font-size:17px;font-weight:bold">第' + g + '宫 暗干格局：' +
+      '<span style="color:var(' + WX_VAR[GAN_WX[d.an]] + ')">' + d.an + '</span>' + d.di + '</div>';
+    s += '<div style="color:var(--c-text-4);margin:2px 0 10px">暗干 ' + d.an + ' 加 本宫地盘 ' + d.di + '</div>';
+    if (e && e.text) s += plainText(e.text);
+    else s += '<p style="margin:8px 0;color:var(--c-text-4)">' +
+      (window.GEJU_81 ? '该组合无对应格局记录（甲为值符，隐于旬首之下）' : '格局详解加载中…') + '</p>';
+
+    /* 顺带给出暗干本身的取象，方便对照 */
+    var gf = window.GAN_FULL && window.GAN_FULL[d.an];
+    if (gf && gf.text) {
+      s += '<hr style="border:0;border-top:1px dashed rgba(255,255,255,.18);margin:10px 0">';
+      s += '<div style="font-weight:bold;margin-bottom:4px">暗干 ' + d.an + ' 取象</div>' + plainText(gf.text);
+    }
+    return s;
+  }
+
+  var anModal = null;
+  function showAnGeju(g, ev) {
+    if (ev) { ev.stopPropagation(); ev.preventDefault(); }
+    if (anModal) { anModal.parentNode.removeChild(anModal); anModal = null; }
+    var box = document.createElement('div');
+    box.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:100000;display:flex;' +
+      'align-items:center;justify-content:center';
+    box.innerHTML = '<div style="position:relative;background:var(--c-bg,#161b22);border-radius:12px;' +
+      'padding:16px 18px;max-width:520px;width:90vw;max-height:80vh;overflow-y:auto;font-size:13px;' +
+      'line-height:1.9;color:var(--c-text,#e6edf3);box-shadow:0 10px 40px rgba(0,0,0,.6)">' +
+      '<span class="qm-an-close" style="position:sticky;top:0;float:right;width:28px;height:28px;' +
+      'line-height:26px;text-align:center;border-radius:50%;background:rgba(255,255,255,.08);' +
+      'cursor:pointer;margin:-6px -8px 0 0">&times;</span>' +
+      '<div class="qm-an-body">' + anGejuHTML(g) + '</div></div>';
+    document.body.appendChild(box);
+    anModal = box;
+    box.addEventListener('click', function (e) { if (e.target === box) { box.remove(); anModal = null; } });
+    box.querySelector('.qm-an-close').addEventListener('click', function () { box.remove(); anModal = null; });
+
+    if (!window.GEJU_81) {
+      var n = 0;
+      var timer = setInterval(function () {
+        n++;
+        if (window.GEJU_81 || n > 40 || !anModal) { clearInterval(timer); }
+        if (!window.GEJU_81 || !anModal) return;
+        var body = anModal.querySelector('.qm-an-body');
+        if (body) body.innerHTML = anGejuHTML(g);
+        clearInterval(timer);
+      }, 250);
+    }
+  }
+
   function start() {
     buildCtl();
     applyColorMode();
+    window.__qmAnGeju = showAnGeju;
     var wrap = document.getElementById('panWrap') || document.body;
     new MutationObserver(schedule).observe(wrap, { childList: true, subtree: true });
     // GEJU_81 / 盘面都可能在渲染后才到，多补几轮
