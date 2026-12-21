@@ -148,6 +148,8 @@
   function anGanMap() {
     var zfEl = document.getElementById('zhiFu'), zsEl = document.getElementById('zhiShi');
     var sgg = gongWhere('xing', ((zfEl && zfEl.textContent) || '').trim());
+    /* 值符为「天禽」（寄中宫）时按星名找不到，改用「符」所在的宫位定位 */
+    if (!sgg) sgg = gongWhere('shen', '符');
     var mg = gongWhere('men', ((zsEl && zsEl.textContent) || '').trim());
     var d = diGanMap();
     if (!sgg || !mg || !d[1]) return null;
@@ -324,17 +326,28 @@
 
   function kmText(g) {
     if (!KM) return '';
-    var out = [];
-    function push(label, zhis, on, color) {
-      if (!on || !zhis) return;
-      var hit = '';
-      for (var i = 0; i < zhis.length; i++) if (ZHI_GONG[zhis.charAt(i)] === g) hit += zhis.charAt(i);
-      if (hit) out.push('<span style="color:' + color + '">' + label + hit + '</span>');
+    function hitOf(zhis) {
+      var h = '';
+      for (var i = 0; i < (zhis || '').length; i++) if (ZHI_GONG[zhis.charAt(i)] === g) h += zhis.charAt(i);
+      return h;
     }
-    push('日空', KM.day, cfg.kwD, 'var(--c-gold,#d7ba6a)');
-    push('日马', KM.dayMa, cfg.kwD, '#e06c75');
-    push('时空', KM.hour, cfg.kwH, 'var(--c-gold,#d7ba6a)');
-    push('时马', KM.hourMa, cfg.kwH, '#e06c75');
+    var dK = cfg.kwD ? hitOf(KM.day) : '', dM = cfg.kwD ? hitOf(KM.dayMa) : '';
+    var hK = cfg.kwH ? hitOf(KM.hour) : '', hM = cfg.kwH ? hitOf(KM.hourMa) : '';
+    var parts = [];
+    if (dK && dK === hK) parts.push(['空', dK, 'var(--c-gold,#d7ba6a)']);
+    else {
+      if (dK) parts.push(['日空', dK, 'var(--c-gold,#d7ba6a)']);
+      if (hK) parts.push(['时空', hK, 'var(--c-gold,#d7ba6a)']);
+    }
+    if (dM && dM === hM) parts.push(['马', dM, '#e06c75']);
+    else {
+      if (dM) parts.push(['日马', dM, '#e06c75']);
+      if (hM) parts.push(['时马', hM, '#e06c75']);
+    }
+    var out = [];
+    for (var i = 0; i < parts.length; i++) {
+      out.push('<span style="color:' + parts[i][2] + '">' + parts[i][0] + parts[i][1] + '</span>');
+    }
     return out.join('<span style="color:var(--c-text-3)">·</span>');
   }
 
@@ -443,46 +456,15 @@
       if (!ok) continue;
 
       var dayGz = raws[2] || '', hourGz = raws[3] || '';
-      var row_kw = { day: vals[2], hour: vals[3], dayMa: yiMa(dayGz.charAt(1)), hourMa: yiMa(hourGz.charAt(1)) };
-      KM = row_kw;
-
-      var sig = vals.join('') + '|' + row_kw.day + row_kw.hour + row_kw.dayMa + row_kw.hourMa;
-      var oldKw = valRow.nextElementSibling;
-      var oldMa = oldKw && oldKw.getAttribute('data-qm-kw') === '1' ? oldKw.nextElementSibling : null;
-      if (oldKw && oldKw.getAttribute('data-qm-kw') === '1') {
-        if (oldKw.getAttribute('data-qm-sig') === sig) continue;   // 没变就不动 DOM，避免触发循环
-        if (oldMa && oldMa.getAttribute('data-qm-ma') === '1') oldMa.parentNode.removeChild(oldMa);
-        oldKw.parentNode.removeChild(oldKw);
+      KM = { day: vals[2], hour: vals[3], dayMa: yiMa(dayGz.charAt(1)), hourMa: yiMa(hourGz.charAt(1)) };
+      /* 四柱表里不再插「空亡 / 空马」两行，信息统一放到盘面下方的信息条和宫格角标里 */
+      var extra = valRow.nextElementSibling;
+      while (extra && (extra.getAttribute('data-qm-kw') === '1' || extra.getAttribute('data-qm-ma') === '1')) {
+        var nx = extra.nextElementSibling;
+        extra.parentNode.removeChild(extra);
+        extra = nx;
       }
-      label.setAttribute('rowspan', '4');
-
-      var row = document.createElement('tr');
-      row.setAttribute('data-qm-kw', '1');
-      row.setAttribute('data-qm-sig', sig);
-      var head = document.createElement('td');
-      head.textContent = '空亡';
-      head.style.cssText = 'color:var(--c-gold)';
-      row.appendChild(head);
-      for (var k = 0; k < 4; k++) {
-        var td = document.createElement('td');
-        td.textContent = vals[k];
-        td.style.cssText = 'font-size:12px;line-height:16px;color:var(--c-text-3);padding:1px 2px';
-        row.appendChild(td);
-      }
-      valRow.parentNode.insertBefore(row, valRow.nextSibling);
-
-      var maRow = document.createElement('tr');
-      maRow.setAttribute('data-qm-ma', '1');
-      var maHead = document.createElement('td');
-      maHead.textContent = '空马';
-      maHead.style.cssText = 'color:var(--c-gold)';
-      maRow.appendChild(maHead);
-      maRow.appendChild(kwCell('日空', row_kw.day, 'd'));
-      maRow.appendChild(kwCell('时空', row_kw.hour, 'h'));
-      maRow.appendChild(kwCell('日马', row_kw.dayMa, 'd'));
-      maRow.appendChild(kwCell('时马', row_kw.hourMa, 'h'));
-      row.parentNode.insertBefore(maRow, row.nextSibling);
-      syncKmCells();
+      if (label.getAttribute('rowspan') === '4') label.setAttribute('rowspan', '2');
     }
   }
 
@@ -904,6 +886,26 @@
       };
     }
     window.__qmAnGeju = showAnGeju;
+    /* 内核的 81 格局数据是点宫时才懒加载的，不点宫角标就没有格局名。
+       这里主动预载一次，让角标一出来就带「格局 / 暗格局」。 */
+    (function preloadGeju() {
+      if (window.GEJU_81) return;
+      var s = document.createElement('script');
+      s.src = 'js/gong_detail_data.js';
+      s.async = true;
+      s.onload = function () { try { rectCache = null; decorate(); } catch (e) {} };
+      document.head.appendChild(s);
+    })();
+    if (window.__QM_DBG3) setTimeout(function () {
+      try {
+        console.log('QMDBG cfg=' + JSON.stringify(cfg));
+        console.log('QMDBG zf=' + ((document.getElementById('zhiFu') || {}).textContent) + '|zs=' + ((document.getElementById('zhiShi') || {}).textContent));
+        console.log('QMDBG anMap=' + JSON.stringify(anGanMap()));
+        var b = document.querySelector('.qm-badge');
+        console.log('QMDBG badge=' + (b ? b.innerHTML.replace(/</g, '‹') : 'none'));
+        console.log('QMDBG km=' + JSON.stringify(KM));
+      } catch (e) { console.log('QMDBG err ' + e.message); }
+    }, 6000);
     var wrap = document.getElementById('panWrap') || document.body;
     new MutationObserver(function () {
       if (busy) return;   // 自己改 DOM 引起的回调，忽略掉
