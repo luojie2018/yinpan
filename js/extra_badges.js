@@ -338,11 +338,9 @@
     var dK = cfg.kwD ? hitOf(KM.day) : '';
     var hK = cfg.kwH ? hitOf(KM.hour) : '';
     var parts = [];
-    if (dK && dK === hK) parts.push(['空', dK, 'var(--c-gold,#d7ba6a)']);
-    else {
-      if (dK) parts.push(['日空', dK, 'var(--c-gold,#d7ba6a)']);
-      if (hK) parts.push(['时空', hK, 'var(--c-gold,#d7ba6a)']);
-    }
+    /* 日柱空亡、时柱空亡各自单独标出，不再合并成一个「空」，避免看不出哪个是日柱的 */
+    if (dK) parts.push(['日空', dK, '#d7ba6a']);
+    if (hK) parts.push(['时空', hK, '#8fb6d9']);
     var out = [];
     for (var i = 0; i < parts.length; i++) {
       out.push('<span style="color:' + parts[i][2] + '">' + parts[i][0] + parts[i][1] + '</span>');
