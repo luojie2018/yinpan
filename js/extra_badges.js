@@ -496,24 +496,25 @@
       MA_LAYER.style.cssText = 'position:fixed;left:0;top:0;width:0;height:0;z-index:99997;pointer-events:none';
       document.body.appendChild(MA_LAYER);
     }
-    var html = '', used = {};
+    var html = '', groups = {}, order = [];
     function add(label, zhi, color) {
       var g2 = ZHI_GONG[zhi];
-      var rc = rects[g2], pos = MA_POS[g2];
-      if (!rc || !pos) return;
-      var x, y, align;
-      if (pos[0] === 0) { x = (rc.left + rc.right) / 2; y = gt - 15; align = '-50%,0'; }
-      else if (pos[0] === 2) { x = (rc.left + rc.right) / 2; y = gb + 3; align = '-50%,0'; }
-      else { x = pos[1] === 0 ? gl - 4 : gr + 4; y = (rc.top + rc.bottom) / 2 - 7; align = pos[1] === 0 ? '-100%,0' : '0,0'; }
-      /* 日马、时马落在同一宫时上下错开，不叠字 */
-      var n = used[g2] || 0;
-      used[g2] = n + 1;
-      if (n) y += (pos[0] === 0 ? -15 : 15) * n;
-      html += '<span style="position:absolute;left:' + x + 'px;top:' + y + 'px;transform:translate(' + align + ');' +
-        'font-size:11px;line-height:14px;font-weight:600;white-space:nowrap;color:' + color + '">' + label + '</span>';
+      if (!rects[g2] || !MA_POS[g2]) return;
+      if (!groups[g2]) { groups[g2] = []; order.push(g2); }
+      groups[g2].push('<span style="color:' + color + '">' + label + '</span>');
     }
     if (showD) add('日马' + KM.dayMa, KM.dayMa, '#e06c75');
     if (showH) add('时马' + KM.hourMa, KM.hourMa, '#e5a24b');
+    for (var oi = 0; oi < order.length; oi++) {
+      var gp = order[oi], rc = rects[gp], pos = MA_POS[gp];
+      var x, y, align;
+      if (pos[0] === 0) { x = (rc.left + rc.right) / 2; y = gt - 15; align = '-50%,0'; }
+      else if (pos[0] === 2) { x = (rc.left + rc.right) / 2; y = gb + 2; align = '-50%,0'; }
+      else { x = pos[1] === 0 ? gl - 4 : gr + 4; y = (rc.top + rc.bottom) / 2 - 7; align = pos[1] === 0 ? '-100%,0' : '0,0'; }
+      html += '<span style="position:absolute;left:' + x + 'px;top:' + y + 'px;transform:translate(' + align + ');' +
+        'font-size:11px;line-height:14px;font-weight:600;white-space:nowrap">' +
+        groups[gp].join('<span style="opacity:.55">·</span>') + '</span>';
+    }
     MA_LAYER.innerHTML = html;
     MA_LAYER.style.display = 'block';
   }
