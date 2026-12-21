@@ -509,7 +509,13 @@
       var gp = order[oi], rc = rects[gp], pos = MA_POS[gp];
       var x, y, align;
       if (pos[0] === 0) { x = (rc.left + rc.right) / 2; y = gt - 15; align = '-50%,0'; }
-      else if (pos[0] === 2) { x = (rc.left + rc.right) / 2; y = gb + 2; align = '-50%,0'; }
+      else if (pos[0] === 2) {
+        /* 下排：贴在宫格下沿外侧，左右角分别右/左对齐，避免超出屏幕或压到底部工具条 */
+        y = Math.min(gb + 4, window.innerHeight - 58);
+        if (pos[1] === 0) { x = gl; align = '0,0'; }
+        else if (pos[1] === 2) { x = gr; align = '-100%,0'; }
+        else { x = (rc.left + rc.right) / 2; align = '-50%,0'; }
+      }
       else { x = pos[1] === 0 ? gl - 4 : gr + 4; y = (rc.top + rc.bottom) / 2 - 7; align = pos[1] === 0 ? '-100%,0' : '0,0'; }
       html += '<span style="position:absolute;left:' + x + 'px;top:' + y + 'px;transform:translate(' + align + ');' +
         'font-size:11px;line-height:14px;font-weight:600;white-space:nowrap">' +
