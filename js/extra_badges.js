@@ -378,9 +378,59 @@
       var b = pc.querySelector('.qm-badge');
       if (b) b.parentNode.removeChild(b);
       if (pc.getAttribute('data-qm-rows') === '1') {
-        pc.style.gridTemplateRows = '';
+        pc.style.gridTemplateRows = pc.querySelector('.qm-state-row') ? '1fr 1fr 1fr auto' : '';
         pc.removeAttribute('data-qm-rows');
       }
+    });
+  }
+
+  /* ---------- 十二长生状态：改到独立一行，避免压住天干地支 ---------- */
+  var STATE_HOOKED = false;
+  function syncStateRow(sr) {
+    if (!sr) return;
+    var txt = (sr.textContent || '').replace(/\s/g, '');
+    sr.style.display = txt ? 'flex' : 'none';
+  }
+  function syncAllStateRows() {
+    var l = document.querySelectorAll('.qm-state-row');
+    for (var i = 0; i < l.length; i++) syncStateRow(l[i]);
+  }
+  function hookShowState() {
+    if (STATE_HOOKED || typeof window.showState !== 'function') return;
+    STATE_HOOKED = true;
+    var orig = window.showState;
+    window.showState = function () {
+      var r = orig.apply(this, arguments);
+      setTimeout(syncAllStateRows, 0);
+      return r;
+    };
+  }
+  function layoutStates() {
+    [1, 2, 3, 4, 6, 7, 8, 9].forEach(function (g) {
+      var cell = document.getElementById('gong' + g);
+      if (!cell) return;
+      var pc = cell.querySelector('.pan-cell');
+      if (!pc) return;
+      var st = document.getElementById('stateTian' + g);
+      var sd = document.getElementById('stateDi' + g);
+      if (!st || !sd) return;
+      var sr = pc.querySelector('.qm-state-row');
+      if (!sr) {
+        sr = document.createElement('div');
+        sr.className = 'qm-state-row';
+        sr.style.cssText = 'grid-column:1/-1;display:flex;justify-content:space-between;' +
+          'align-items:center;gap:6px;font-size:9px;line-height:12px;color:var(--c-text-3);' +
+          'padding:0 2px;white-space:nowrap;overflow:hidden';
+        var bd = pc.querySelector('.qm-badge');
+        if (bd) pc.insertBefore(sr, bd); else pc.appendChild(sr);
+      }
+      var s1 = 'position:static;float:none;width:auto;height:auto;margin:0;padding:0;' +
+        'font-size:9px!important;line-height:12px!important;color:var(--c-text-3)';
+      st.style.cssText = s1;
+      sd.style.cssText = s1 + ';text-align:right';
+      if (st.parentNode !== sr) sr.appendChild(st);
+      if (sd.parentNode !== sr) sr.appendChild(sd);
+      syncStateRow(sr);
     });
   }
 
@@ -388,6 +438,8 @@
     decorateKong();
     var pt = parseInt(window.panType, 10);
     if (!(pt === 1 || pt === 2 || pt === 6)) return;
+    hookShowState();
+    layoutStates();
     if (!cfg.on) { cleanup(); return; }
     var dg = dayGan();
     var ag = cfg.an ? anGanMap() : null;
