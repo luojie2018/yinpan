@@ -15,12 +15,13 @@
 
   /* ---------- 状态 ---------- */
   var KEY = 'qm_extra_cfg';
-  var cfg = { on: true, color: true, ref: 'auto' };
+  var cfg = { on: true, color: true, ref: 'auto', an: true };
   try {
     var saved = JSON.parse(localStorage.getItem(KEY) || 'null');
     if (saved && typeof saved === 'object') {
       cfg.on = saved.on !== false;
       cfg.color = saved.color !== false;
+      cfg.an = saved.an !== false;
       if (typeof saved.ref === 'string' && (saved.ref === 'auto' || GANS.indexOf(saved.ref) >= 0)) cfg.ref = saved.ref;
     }
   } catch (e) {}
@@ -95,7 +96,106 @@
     el.classList.toggle('qm-nocolor', !cfg.color);
   }
 
-  function badgeFor(g, dg) {
+  /* ---------- 暗干（隐干）：地盘干按值符宫→值使宫的偏移转排 ---------- */
+  var FZ = [0, 1, 6, 3, 4, 6, 8, 7, 2, 5];   // 宫 → 序
+  var ZH = [0, 1, 8, 3, 4, 9, 2, 7, 6];      // 序 → 宫
+  var JIAZI = '甲子';                          // 60 甲子起点
+
+  function diGanMap() {
+    var d = {}, used = '', missing = '';
+    for (var g = 1; g <= 9; g++) {
+      var el = document.getElementById('di' + g);
+      d[g] = el ? (el.textContent || '').replace(/\s/g, '') : '';
+      if (g !== 5 && d[g]) used += d[g].charAt(0);
+    }
+    var palette = '戊己庚辛壬癸丁丙乙';
+    for (var i = 0; i < palette.length; i++) {
+      if (used.indexOf(palette.charAt(i)) < 0) { missing = palette.charAt(i); break; }
+    }
+    if (missing) d[5] = d[5] || missing;
+    return d;
+  }
+
+  function gongWhere(idPrefix, val) {
+    if (!val) return 0;
+    for (var g = 1; g <= 9; g++) {
+      if (g === 5) continue;
+      var el = document.getElementById(idPrefix + g);
+      if (!el) continue;
+      var t = (el.textContent || '').replace(/\s/g, '');
+      if (t && t.indexOf(val) === 0) return g;
+    }
+    return 0;
+  }
+
+  function shiZhuGz() {
+    var cells = document.querySelectorAll('#headTable .sizhu');
+    if (cells.length >= 4) return (cells[3].textContent || '').replace(/\s/g, '');
+    return '';
+  }
+
+  /* 时柱干支在 60 甲子中的序号（伏吟重排用） */
+  function jiaziIndex(gz) {
+    var g = GAN.indexOf((gz || '').charAt(0)), z = ZHI.indexOf((gz || '').charAt(1));
+    if (g < 0 || z < 0) return 0;
+    for (var n = 0; n < 60; n++) if (n % 10 === g && n % 12 === z) return n;
+    return 0;
+  }
+
+  /* 返回 {gong: 暗干字串}；数据不全时返回 null */
+  function anGanMap() {
+    var zfEl = document.getElementById('zhiFu'), zsEl = document.getElementById('zhiShi');
+    var sgg = gongWhere('xing', ((zfEl && zfEl.textContent) || '').trim());
+    var mg = gongWhere('men', ((zsEl && zsEl.textContent) || '').trim());
+    var d = diGanMap();
+    if (!sgg || !mg || !d[1]) return null;
+
+    var ag = {}, i, j, vA = FZ[sgg] - FZ[mg];
+    for (i = 1; i < 9; i++) {
+      j = i + vA;
+      while (j < 1) j += 8;
+      while (j > 8) j -= 8;
+      ag[ZH[i]] = d[ZH[j]] || '';
+    }
+    ag[5] = '';
+
+    /* 伏吟局：坎宫暗干、天盘干、地盘干三者同字时整盘重排 */
+    var t1El = document.getElementById('tian1');
+    var tian1 = ((t1El && t1El.textContent) || '').replace(/\s/g, '').charAt(0);
+    var a1 = (ag[1] || '').charAt(0), d1 = (d[1] || '').charAt(0);
+    if (tian1 && a1 === tian1 && a1 === d1) {
+      var LQ = [0, 4, 5, 6, 7, 8, 9, 3, 2, 1];
+      var hCyl = jiaziIndex(shiZhuGz());
+      var isY = (document.getElementById('yinYang') || {}).textContent === '阴';
+      var v6 = hCyl % 10;
+      if (v6 === 0) v6 = LQ[Math.floor(hCyl / 10) + 1];
+      var j6 = 1;
+      for (; j6 < 10; j6++) if (v6 === LQ[j6]) break;
+      v6 = isY ? j6 + 4 : j6 - 4;
+      for (i = 1; i < 10; i++) {
+        var gg = isY ? v6 - i + 1 : v6 + i - 1;
+        while (gg < 1) gg += 9;
+        while (gg > 9) gg -= 9;
+        ag[i] = GANS.charAt(LQ[gg]);
+      }
+      if ((ag[1] || '').charAt(0) === tian1) {
+        var gan2 = (ag[2] || '').charAt(0);
+        for (j6 = 1; j6 < 10; j6++) if (gan2 === GANS.charAt(LQ[j6])) break;
+        v6 = isY ? j6 + 4 : j6 - 4;
+        for (i = 1; i < 10; i++) {
+          var g2 = isY ? v6 - i + 1 : v6 + i - 1;
+          while (g2 < 1) g2 += 9;
+          while (g2 > 9) g2 -= 9;
+          ag[i] = GANS.charAt(LQ[g2]);
+        }
+      }
+      ag[2] = (ag[2] || '') + (ag[5] || '');
+      ag[5] = '';
+    }
+    return ag;
+  }
+
+  function badgeFor(g, dg, ag) {
     var tEl = document.getElementById('tian' + g);
     var dEl = document.getElementById('di' + g);
     if (!tEl || !dEl) return null;
@@ -109,13 +209,28 @@
 
     var box = document.createElement('div');
     box.className = 'qm-badge';
-    box.style.cssText = 'grid-column:1/-1;display:flex;align-items:center;justify-content:center;' +
-      'gap:3px;font-size:10px;line-height:14px;height:14px;overflow:hidden;white-space:nowrap;' +
+    box.style.cssText = 'grid-column:1/-1;display:flex;flex-direction:column;align-items:center;' +
+      'justify-content:center;gap:0;font-size:10px;line-height:14px;overflow:hidden;white-space:nowrap;' +
       'color:var(--c-text-3);border-top:1px solid rgba(255,255,255,.06);margin-top:1px';
-    var h = '';
+
+    var h = '<div class="qm-badge-l1" style="display:flex;gap:3px;align-items:center">';
     if (wx) h += '<span class="qm-wx" style="color:var(' + WX_VAR[wx] + ');font-weight:bold">' + wx + '</span>';
     if (tg) h += '<span style="color:var(--c-text-2)">' + tg + '</span>';
     if (gj) h += '<span class="qm-gj" style="color:var(--c-theme)">' + gj + '</span>';
+    h += '</div>';
+
+    /* 第二行：暗干 + 暗干格局（暗干临本宫地盘干） */
+    if (cfg.an && ag) {
+      var an = ag.charAt(0);
+      if (GAN_WX[an]) {
+        var agj = gejuName(an, di);
+        h += '<div class="qm-badge-l2" style="display:flex;gap:3px;align-items:center">' +
+          '<span style="color:var(--c-text-3);font-size:9px">暗</span>' +
+          '<span class="qm-wx" style="color:var(' + WX_VAR[GAN_WX[an]] + ');font-weight:bold">' + an + '</span>' +
+          (agj ? '<span class="qm-agj" style="color:var(--c-theme);opacity:.85">' + agj + '</span>' : '') +
+          '</div>';
+      }
+    }
     box.innerHTML = h;
     return box;
   }
@@ -234,6 +349,7 @@
     if (!(pt === 1 || pt === 2 || pt === 6)) return;
     if (!cfg.on) { cleanup(); return; }
     var dg = dayGan();
+    var ag = cfg.an ? anGanMap() : null;
 
     [1, 2, 3, 4, 6, 7, 8, 9].forEach(function (g) {
       var cell = document.getElementById('gong' + g);
@@ -245,12 +361,12 @@
       paintGan(document.getElementById('di' + g));
 
       if (pc.getAttribute('data-qm-rows') !== '1') {
-        pc.style.gridTemplateRows = '1fr 1fr 1fr 14px';
+        pc.style.gridTemplateRows = '1fr 1fr 1fr auto';
         pc.setAttribute('data-qm-rows', '1');
       }
       var old = pc.querySelector('.qm-badge');
       if (old) old.parentNode.removeChild(old);
-      var b = badgeFor(g, dg);
+      var b = badgeFor(g, dg, ag ? ag[g] : '');
       if (b) pc.appendChild(b);
     });
     applyColorMode();
@@ -310,6 +426,7 @@
       '<div id="qmCtlBox">' +
         '<div class="r"><span>五行·六亲·格局</span><span class="qm-sw' + (cfg.on ? ' on' : '') + '" id="qmSwOn"></span></div>' +
         '<div class="r"><span>天干五行着色</span><span class="qm-sw' + (cfg.color ? ' on' : '') + '" id="qmSwColor"></span></div>' +
+        '<div class="r"><span>暗干·暗格局</span><span class="qm-sw' + (cfg.an ? ' on' : '') + '" id="qmSwAn"></span></div>' +
         '<div class="r"><span>六亲基准</span><select id="qmRef"></select></div>' +
       '</div>';
     document.body.appendChild(box);
@@ -334,6 +451,10 @@
     box.querySelector('#qmSwColor').addEventListener('click', function () {
       cfg.color = !cfg.color; this.classList.toggle('on', cfg.color); saveCfg();
       applyColorMode();
+    });
+    box.querySelector('#qmSwAn').addEventListener('click', function () {
+      cfg.an = !cfg.an; this.classList.toggle('on', cfg.an); saveCfg();
+      decorate();
     });
     sel.addEventListener('change', function () {
       cfg.ref = this.value; saveCfg();
