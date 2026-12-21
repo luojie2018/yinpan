@@ -3,7 +3,7 @@
   'use strict';
 
   // 版本号：每次改前端资源时改这里，页面检测到不一致会自动重载一次
-  var BUILD = '1.10.8';
+  var BUILD = '1.10.10';
   var KEY = 'qm_build';
 
   if ('serviceWorker' in navigator) {
