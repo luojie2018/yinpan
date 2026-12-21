@@ -240,15 +240,24 @@
 
   /* 宫格内部可能有覆盖层吃掉点击，改为文档级按坐标命中角标区域 */
   var tapInstalled = false;
+  var rectCache = null;      // 角标屏幕坐标缓存：避免每次点击都强制重排
   function bindBadgeTap(box, g) {
     box.setAttribute('data-qm-g', g);
     if (tapInstalled) return;
     tapInstalled = true;
     var lastTap = 0;
     function hitBox(x, y) {
-      var list = document.querySelectorAll('.qm-badge[data-qm-g]');
+      var list = rectCache;
+      if (!list) {
+        var els = document.querySelectorAll('.qm-badge[data-qm-g]');
+        list = [];
+        for (var k = 0; k < els.length; k++) {
+          list.push({ g: els[k].getAttribute('data-qm-g'), r: els[k].getBoundingClientRect() });
+        }
+        rectCache = list;
+      }
       for (var i = 0; i < list.length; i++) {
-        var r = list[i].getBoundingClientRect();
+        var r = list[i].r;
         if (x >= r.left - 6 && x <= r.right + 6 && y >= r.top - 8 && y <= r.bottom + 8) return list[i];
       }
       return null;
@@ -271,7 +280,7 @@
       var now = Date.now();
       if (now - lastTap < 500) return;
       lastTap = now;
-      showAnGeju(b.getAttribute('data-qm-g'), ev);
+      showAnGeju(b.g, ev);
     }
     document.addEventListener('touchend', handle, true);
     document.addEventListener('click', handle, true);
@@ -436,6 +445,14 @@
   }
 
   function decorate() {
+    if (busy) return;
+    busy = true;
+    try { decorateInner(); } finally { busy = false; }
+  }
+
+  var busy = false;
+
+  function decorateInner() {
     decorateKong();
     var pt = parseInt(window.panType, 10);
     if (!(pt === 1 || pt === 2 || pt === 6)) return;
@@ -458,16 +475,29 @@
         pc.style.gridTemplateRows = '1fr 1fr 1fr auto';
         pc.setAttribute('data-qm-rows', '1');
       }
+      /* 内容没变就不重建 DOM —— 否则每次 MutationObserver 回调都改 DOM，
+         会自己触发自己，页面一直空转（表现为按钮发卡） */
+      var tEl = document.getElementById('tian' + g);
+      var dEl = document.getElementById('di' + g);
+      var sig = ((tEl ? tEl.textContent : '') + '|' + (dEl ? dEl.textContent : '') +
+        '|' + (ag ? (ag[g] || '') : '') + '|' + dg + '|' +
+        (cfg.color ? 1 : 0) + '|' + (cfg.an ? 1 : 0)).replace(/\s/g, '');
       var old = pc.querySelector('.qm-badge');
+      if (old && old.getAttribute('data-qm-sig') === sig) return;
       if (old) old.parentNode.removeChild(old);
       var b = badgeFor(g, dg, ag ? ag[g] : '');
-      if (b) pc.appendChild(b);
+      if (b) { b.setAttribute('data-qm-sig', sig); pc.appendChild(b); }
     });
+    rectCache = null;
     applyColorMode();
   }
 
   /* 颜色模式：关掉时靠 CSS 覆盖，避免反复重建 DOM */
+  var lastColorMode = null;
   function applyColorMode() {
+    var key = (cfg.color ? 1 : 0) + '' + (cfg.on ? 1 : 0);
+    if (key === lastColorMode) return;
+    lastColorMode = key;
     var wrap = document.getElementById('panWrap');
     if (wrap) wrap.classList.toggle('qm-nocolor', !cfg.color);
     [1, 2, 3, 4, 6, 7, 8, 9].forEach(function (g) {
@@ -563,6 +593,7 @@
   var t = null;
   function schedule() {
     clearTimeout(t);
+    rectCache = null;
     t = setTimeout(decorate, 90);
   }
 
@@ -702,10 +733,14 @@
     applyColorMode();
     window.__qmAnGeju = showAnGeju;
     var wrap = document.getElementById('panWrap') || document.body;
-    new MutationObserver(schedule).observe(wrap, { childList: true, subtree: true });
+    new MutationObserver(function () {
+      if (busy) return;   // 自己改 DOM 引起的回调，忽略掉
+      schedule();
+    }).observe(wrap, { childList: true, subtree: true });
     // GEJU_81 / 盘面都可能在渲染后才到，多补几轮
     [200, 600, 1500, 3000, 5000, 8000].forEach(function (ms) { setTimeout(decorate, ms); });
     window.addEventListener('resize', schedule);
+    window.addEventListener('scroll', function () { rectCache = null; }, { passive: true });
     schedule();
   }
 
