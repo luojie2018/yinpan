@@ -15,13 +15,15 @@
 
   /* ---------- 状态 ---------- */
   var KEY = 'qm_extra_cfg';
-  var cfg = { on: true, color: true, ref: 'auto', an: true };
+  var cfg = { on: true, color: true, ref: 'auto', an: true, kwD: true, kwH: true };
   try {
     var saved = JSON.parse(localStorage.getItem(KEY) || 'null');
     if (saved && typeof saved === 'object') {
       cfg.on = saved.on !== false;
       cfg.color = saved.color !== false;
       cfg.an = saved.an !== false;
+      cfg.kwD = saved.kwD !== false;
+      cfg.kwH = saved.kwH !== false;
       if (typeof saved.ref === 'string' && (saved.ref === 'auto' || GANS.indexOf(saved.ref) >= 0)) cfg.ref = saved.ref;
     }
   } catch (e) {}
@@ -233,6 +235,12 @@
           '</div>';
       }
     }
+    /* 第三行：本宫的空亡 / 驿马（日空、日马、时空、时马） */
+    var km = kmText(g);
+    if (km) {
+      h += '<div class="qm-km" style="display:flex;gap:2px;align-items:center;justify-content:center;' +
+        'font-size:9px;line-height:12px;opacity:.95">' + km + '</div>';
+    }
     box.innerHTML = h;
     bindBadgeTap(box, g);
     return box;
@@ -310,6 +318,81 @@
   /* ---------- 四柱空亡 ---------- */
   var ZHI = '子丑寅卯辰巳午未申酉戌亥';
   var GAN = '甲乙丙丁戊己庚辛壬癸';
+  var KM = null;   /* 日空/日马/时空/时马 当前值 */
+  /* 地支所属宫位（阴盘：坎1子、坤2未申、震3卯、巽4辰巳、乾6戌亥、兑7酉、艮8丑寅、离9午） */
+  var ZHI_GONG = { 子: 1, 丑: 8, 寅: 8, 卯: 3, 辰: 4, 巳: 4, 午: 9, 未: 2, 申: 2, 酉: 7, 戌: 6, 亥: 6 };
+
+  function kmText(g) {
+    if (!KM) return '';
+    var out = [];
+    function push(label, zhis, on, color) {
+      if (!on || !zhis) return;
+      var hit = '';
+      for (var i = 0; i < zhis.length; i++) if (ZHI_GONG[zhis.charAt(i)] === g) hit += zhis.charAt(i);
+      if (hit) out.push('<span style="color:' + color + '">' + label + hit + '</span>');
+    }
+    push('日空', KM.day, cfg.kwD, 'var(--c-gold,#d7ba6a)');
+    push('日马', KM.dayMa, cfg.kwD, '#e06c75');
+    push('时空', KM.hour, cfg.kwH, 'var(--c-gold,#d7ba6a)');
+    push('时马', KM.hourMa, cfg.kwH, '#e06c75');
+    return out.join('<span style="color:var(--c-text-3)">·</span>');
+  }
+
+  /* 面板/信息条的开关状态同步 */
+  function syncCtlSwitches() {
+    var a = document.getElementById('qmSwKd'), b = document.getElementById('qmSwKh');
+    if (a) a.classList.toggle('on', !!cfg.kwD);
+    if (b) b.classList.toggle('on', !!cfg.kwH);
+  }
+
+  /* 四柱表里「日空/日马」「时空/时马」两格随开关显示或隐藏 */
+  function syncKmCells() {
+    var cells = document.querySelectorAll('td[data-qm-part]');
+    for (var i = 0; i < cells.length; i++) {
+      var p = cells[i].getAttribute('data-qm-part');
+      var show = p === 'd' ? cfg.kwD : (p === 'h' ? cfg.kwH : true);
+      cells[i].style.display = show ? '' : 'none';
+    }
+  }
+
+  /* 盘面下方一条「日空:戌亥,日马:亥 ⊙  时空:申酉,时马:申 ⊙」 */
+  function buildKongBar() {
+    injectStyle();
+    var wrap = document.getElementById('panWrap');
+    if (!wrap || !wrap.parentNode) return;
+    var bar = document.getElementById('qmKmBar');
+    if (!bar) {
+      bar = document.createElement('div');
+      bar.id = 'qmKmBar';
+      bar.style.cssText = 'display:flex;flex-wrap:wrap;gap:4px 18px;align-items:center;' +
+        'padding:6px 10px 4px;font-size:12px;line-height:20px;color:var(--c-text-2,#c9d1d9)' +
+        ';-webkit-tap-highlight-color:transparent';
+      wrap.parentNode.insertBefore(bar, wrap.nextSibling);
+    }
+    if (!KM) { bar.style.display = 'none'; return; }
+    bar.style.display = 'flex';
+    var sig = KM.day + '|' + KM.dayMa + '|' + KM.hour + '|' + KM.hourMa + '|' + (cfg.kwD ? 1 : 0) + (cfg.kwH ? 1 : 0);
+    if (bar.getAttribute('data-qm-sig') === sig) return;
+    bar.setAttribute('data-qm-sig', sig);
+    bar.innerHTML =
+      '<span style="display:inline-flex;align-items:center;gap:7px">' +
+        '<span' + (cfg.kwD ? '' : ' style="opacity:.45"') + '>日空:' + KM.day + '，日马:' + KM.dayMa + '</span>' +
+        '<span class="qm-sw' + (cfg.kwD ? ' on' : '') + '" data-qm-km="d"></span>' +
+      '</span>' +
+      '<span style="display:inline-flex;align-items:center;gap:7px">' +
+        '<span' + (cfg.kwH ? '' : ' style="opacity:.45"') + '>时空:' + KM.hour + '，时马:' + KM.hourMa + '</span>' +
+        '<span class="qm-sw' + (cfg.kwH ? ' on' : '') + '" data-qm-km="h"></span>' +
+      '</span>';
+    var sws = bar.querySelectorAll('[data-qm-km]');
+    for (var i = 0; i < sws.length; i++) {
+      sws[i].addEventListener('click', function (ev) {
+        ev.stopPropagation();
+        if (ev.cancelable) ev.preventDefault();
+        if (this.getAttribute('data-qm-km') === 'd') cfg.kwD = !cfg.kwD; else cfg.kwH = !cfg.kwH;
+        saveCfg(); syncKmCells(); syncCtlSwitches(); decorate(); buildKongBar();
+      });
+    }
+  }
 
   /* 干支所在旬的空亡二支，如 甲子→戌亥、丙午→寅卯 */
   function kongWang(gz) {
@@ -329,8 +412,9 @@
   };
   function yiMa(zhi) { return YIMA[(zhi || '').charAt(0)] || ''; }
 
-  function kwCell(label, val) {
+  function kwCell(label, val, part) {
     var td = document.createElement('td');
+    td.setAttribute('data-qm-part', part || '');
     td.style.cssText = 'font-size:12px;line-height:16px;padding:1px 2px;color:var(--c-text-3)';
     td.innerHTML = '<span style="color:var(--c-text-3)">' + label + '</span> ' +
       '<span style="color:var(--c-gold)">' + val + '</span>';
@@ -360,6 +444,7 @@
 
       var dayGz = raws[2] || '', hourGz = raws[3] || '';
       var row_kw = { day: vals[2], hour: vals[3], dayMa: yiMa(dayGz.charAt(1)), hourMa: yiMa(hourGz.charAt(1)) };
+      KM = row_kw;
 
       var sig = vals.join('') + '|' + row_kw.day + row_kw.hour + row_kw.dayMa + row_kw.hourMa;
       var oldKw = valRow.nextElementSibling;
@@ -392,11 +477,12 @@
       maHead.textContent = '空马';
       maHead.style.cssText = 'color:var(--c-gold)';
       maRow.appendChild(maHead);
-      maRow.appendChild(kwCell('日空', row_kw.day));
-      maRow.appendChild(kwCell('时空', row_kw.hour));
-      maRow.appendChild(kwCell('日马', row_kw.dayMa));
-      maRow.appendChild(kwCell('时马', row_kw.hourMa));
+      maRow.appendChild(kwCell('日空', row_kw.day, 'd'));
+      maRow.appendChild(kwCell('时空', row_kw.hour, 'h'));
+      maRow.appendChild(kwCell('日马', row_kw.dayMa, 'd'));
+      maRow.appendChild(kwCell('时马', row_kw.hourMa, 'h'));
       row.parentNode.insertBefore(maRow, row.nextSibling);
+      syncKmCells();
     }
   }
 
@@ -475,6 +561,7 @@
 
   function decorateInner() {
     decorateKong();
+    buildKongBar();
     var pt = parseInt(window.panType, 10);
     if (!(pt === 1 || pt === 2 || pt === 6)) return;
     hookShowState();
@@ -502,7 +589,8 @@
       var dEl = document.getElementById('di' + g);
       var sig = ((tEl ? tEl.textContent : '') + '|' + (dEl ? dEl.textContent : '') +
         '|' + (ag ? (ag[g] || '') : '') + '|' + dg + '|' +
-        (cfg.color ? 1 : 0) + '|' + (cfg.an ? 1 : 0)).replace(/\s/g, '');
+        (cfg.color ? 1 : 0) + '|' + (cfg.an ? 1 : 0) + '|' + (cfg.kwD ? 1 : 0) + (cfg.kwH ? 1 : 0) +
+        '|' + (KM ? (KM.day + KM.hour + KM.dayMa + KM.hourMa) : '')).replace(/\s/g, '');
       var old = pc.querySelector('.qm-badge');
       if (old && old.getAttribute('data-qm-sig') === sig) return;
       if (old) old.parentNode.removeChild(old);
@@ -572,6 +660,8 @@
         '<div class="r"><span>五行·六亲·格局</span><span class="qm-sw' + (cfg.on ? ' on' : '') + '" id="qmSwOn"></span></div>' +
         '<div class="r"><span>天干五行着色</span><span class="qm-sw' + (cfg.color ? ' on' : '') + '" id="qmSwColor"></span></div>' +
         '<div class="r"><span>暗干·暗格局</span><span class="qm-sw' + (cfg.an ? ' on' : '') + '" id="qmSwAn"></span></div>' +
+        '<div class="r"><span>日空·日马</span><span class="qm-sw' + (cfg.kwD ? ' on' : '') + '" id="qmSwKd"></span></div>' +
+        '<div class="r"><span>时空·时马</span><span class="qm-sw' + (cfg.kwH ? ' on' : '') + '" id="qmSwKh"></span></div>' +
         '<div class="r"><span>六亲基准</span><select id="qmRef"></select></div>' +
       '</div>';
     document.body.appendChild(box);
@@ -600,6 +690,14 @@
     box.querySelector('#qmSwAn').addEventListener('click', function () {
       cfg.an = !cfg.an; this.classList.toggle('on', cfg.an); saveCfg();
       decorate();
+    });
+    box.querySelector('#qmSwKd').addEventListener('click', function () {
+      cfg.kwD = !cfg.kwD; this.classList.toggle('on', cfg.kwD); saveCfg();
+      syncKmCells(); decorate(); buildKongBar();
+    });
+    box.querySelector('#qmSwKh').addEventListener('click', function () {
+      cfg.kwH = !cfg.kwH; this.classList.toggle('on', cfg.kwH); saveCfg();
+      syncKmCells(); decorate(); buildKongBar();
     });
     sel.addEventListener('change', function () {
       cfg.ref = this.value; saveCfg();
