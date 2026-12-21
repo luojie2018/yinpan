@@ -1,5 +1,5 @@
 /* 离线缓存：首次打开后整包写入本地，之后完全断网也能用 */
-var CACHE = 'yinpan-v1.8.6';
+var CACHE = 'yinpan-v1.8.7';
 
 var ASSETS = [
   './',
@@ -53,21 +53,48 @@ self.addEventListener('activate', function (e) {
   );
 });
 
+/* 页面/脚本走「网络优先」：只要在线就一定拿到最新版，断网时回落到缓存。
+   图片等静态资源仍走缓存优先，省流量。 */
+function networkFirst(req) {
+  return fetch(req, { cache: 'no-store' }).then(function (res) {
+    if (res && res.status === 200) {
+      var copy = res.clone();
+      caches.open(CACHE).then(function (c) { c.put(req, copy); }).catch(function () {});
+    }
+    return res;
+  }).catch(function () {
+    return caches.match(req, { ignoreSearch: true }).then(function (hit) {
+      if (hit) return hit;
+      if (req.mode === 'navigate') return caches.match('./index.html');
+      return Response.error();
+    });
+  });
+}
+
+function cacheFirst(req) {
+  return caches.match(req, { ignoreSearch: true }).then(function (hit) {
+    if (hit) return hit;
+    return fetch(req).then(function (res) {
+      var copy = res.clone();
+      caches.open(CACHE).then(function (c) { c.put(req, copy); }).catch(function () {});
+      return res;
+    }).catch(function () {
+      if (req.mode === 'navigate') return caches.match('./index.html');
+    });
+  });
+}
+
 self.addEventListener('fetch', function (e) {
   var req = e.request;
   if (req.method !== 'GET') return;
+  var url;
+  try { url = new URL(req.url); } catch (err) { return; }
+  if (url.origin !== self.location.origin) return;
 
-  e.respondWith(
-    caches.match(req, { ignoreSearch: true }).then(function (hit) {
-      if (hit) return hit;
-      return fetch(req).then(function (res) {
-        // 顺手把新拿到的资源塞进缓存
-        var copy = res.clone();
-        caches.open(CACHE).then(function (c) { c.put(req, copy); }).catch(function () {});
-        return res;
-      }).catch(function () {
-        if (req.mode === 'navigate') return caches.match('./index.html');
-      });
-    })
-  );
+  var p = url.pathname;
+  var fresh = req.mode === 'navigate' ||
+    /\.(html|js|css|webmanifest)$/.test(p) ||
+    p === '/' || p.slice(-1) === '/';
+
+  e.respondWith(fresh ? networkFirst(req) : cacheFirst(req));
 });
