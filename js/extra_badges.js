@@ -120,6 +120,64 @@
     return box;
   }
 
+  /* ---------- 四柱空亡 ---------- */
+  var ZHI = '子丑寅卯辰巳午未申酉戌亥';
+  var GAN = '甲乙丙丁戊己庚辛壬癸';
+
+  /* 干支所在旬的空亡二支，如 甲子→戌亥、丙午→寅卯 */
+  function kongWang(gz) {
+    if (!gz || gz.length < 2) return '';
+    var g = GAN.indexOf(gz.charAt(0)), z = ZHI.indexOf(gz.charAt(1));
+    if (g < 0 || z < 0) return '';
+    var xun = (z - g + 12) % 12;              // 旬首地支起点
+    return ZHI.charAt((xun + 10) % 12) + ZHI.charAt((xun + 11) % 12);
+  }
+
+  /* 在「四柱」干支行下面补一行空亡；标签格 rowspan 由 2 改成 3 */
+  function decorateKong() {
+    var trs = document.querySelectorAll('table tr');
+    for (var i = 0; i < trs.length; i++) {
+      var tr = trs[i];
+      var label = tr.children[0];
+      var valRow = tr.nextElementSibling;
+      if (!label || !valRow) continue;
+      if ((label.textContent || '').trim() !== '四柱') continue;
+      if (valRow.children.length !== 4) continue;
+
+      var vals = [], ok = true;
+      for (var j = 0; j < 4; j++) {
+        var t = (valRow.children[j].textContent || '').replace(/\s/g, '');
+        var kw = kongWang(t.slice(0, 2));
+        if (!kw) ok = false;
+        vals.push(kw);
+      }
+      if (!ok) continue;
+
+      var sig = vals.join('');
+      var next = valRow.nextElementSibling;
+      if (next && next.getAttribute('data-qm-kw') === '1') {
+        if (next.getAttribute('data-qm-sig') === sig) continue;   // 没变就不动 DOM，避免触发循环
+        next.parentNode.removeChild(next);
+      }
+      label.setAttribute('rowspan', '3');
+
+      var row = document.createElement('tr');
+      row.setAttribute('data-qm-kw', '1');
+      row.setAttribute('data-qm-sig', sig);
+      var head = document.createElement('td');
+      head.textContent = '空亡';
+      head.style.cssText = 'color:var(--c-gold)';
+      row.appendChild(head);
+      for (var k = 0; k < 4; k++) {
+        var td = document.createElement('td');
+        td.textContent = vals[k];
+        td.style.cssText = 'font-size:12px;line-height:16px;color:var(--c-text-3);padding:1px 2px';
+        row.appendChild(td);
+      }
+      valRow.parentNode.insertBefore(row, valRow.nextSibling);
+    }
+  }
+
   function cleanup() {
     [1, 2, 3, 4, 6, 7, 8, 9].forEach(function (g) {
       var cell = document.getElementById('gong' + g);
@@ -136,6 +194,7 @@
   }
 
   function decorate() {
+    decorateKong();
     var pt = parseInt(window.panType, 10);
     if (!(pt === 1 || pt === 2 || pt === 6)) return;
     if (!cfg.on) { cleanup(); return; }
