@@ -1,0 +1,23 @@
+/* 网页版/PWA 适配：iOS 刘海、底部指示条、全屏显示 */
+html, body { background: #0d1117; }
+
+/* 普通 Safari 打开时保持原样；只有加到主屏幕（standalone）才加安全区留白 */
+@media (display-mode: standalone) {
+  body { padding-top: env(safe-area-inset-top); }
+  #topBar { top: env(safe-area-inset-top); }
+  #bottomBar { padding-bottom: env(safe-area-inset-bottom); height: auto; }
+  #qmCtl { bottom: calc(62px + env(safe-area-inset-bottom)); }
+}
+
+/* iOS 独立模式下禁用橡皮筋回弹空隙 */
+html.is-standalone, body { overscroll-behavior-y: contain; }
+
+/* 初次离线缓存完成后给个轻提示（JS 加 class 控制） */
+#pwaTip {
+  position: fixed; left: 50%; bottom: calc(16px + env(safe-area-inset-bottom));
+  transform: translateX(-50%); z-index: 99998; padding: 6px 14px; border-radius: 14px;
+  background: rgba(22,27,34,.94); border: 1px solid rgba(255,255,255,.14);
+  color: #c9d1d9; font-size: 12px; line-height: 1.4; display: none;
+  box-shadow: 0 6px 20px rgba(0,0,0,.5);
+}
+#pwaTip.on { display: block; }
