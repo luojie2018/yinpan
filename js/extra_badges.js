@@ -325,8 +325,8 @@
   var ZHI_GONG = { 子: 1, 丑: 8, 寅: 8, 卯: 3, 辰: 4, 巳: 4, 午: 9, 未: 2, 申: 2, 酉: 7, 戌: 6, 亥: 6 };
 
   function kmText(g) {
-    /* 空亡仍按老样式写在宫格角标里（如「空戌亥」），不画宫外大字 */
-    return kmTextInner(g);
+    /* 日柱/时柱空亡不再写文字，改为在宫位里画「○」圈（见 paintMaOutside） */
+    return '';
   }
   function kmTextInner(g) {
     if (!KM) return '';
@@ -547,6 +547,40 @@
       }
       html += '<span style="position:absolute;left:' + x + 'px;top:' + y + 'px;transform:translate(' + align + ');' +
         'text-align:' + ta + '">' + body + '</span>';
+    }
+    /* 日柱 / 时柱空亡：在宫位里画跟内核一样的「○」圈，日空金、时空蓝；一个宫只画一个，带日/时小角标 */
+    var kongSet = {}, kongOrder = [];
+    function addKong(pr, zhis, color) {
+      for (var i = 0; i < (zhis || '').length; i++) {
+        var g3 = ZHI_GONG[zhis.charAt(i)];
+        if (!rects[g3]) continue;
+        if (!kongSet[g3]) { kongSet[g3] = {}; kongOrder.push(g3); }
+        if (kongSet[g3][pr]) continue;
+        kongSet[g3][pr] = '<span style="display:inline-block;white-space:nowrap;color:' + color + '">' +
+          '<span style="font-size:9px;font-weight:700;vertical-align:3px;opacity:.95">' + pr + '</span>' +
+          '<span style="font-size:15px;font-weight:700;line-height:16px">○</span></span>';
+      }
+    }
+    if (KM) {
+      if (cfg.kwD) addKong('日', KM.day, '#d7ba6a');
+      if (cfg.kwH) addKong('时', KM.hour, '#8fb6d9');
+    }
+    /* 内核的○是 #kongN，编号与宫位号并不对应，按「落在哪个宫」来配 */
+    var kongEls = [];
+    for (var ke = 0; ke < 9; ke++) {
+      var el2 = document.getElementById('kong' + (ke + 1));
+      if (el2 && (el2.textContent || '').indexOf('○') >= 0) kongEls.push(el2.getBoundingClientRect());
+    }
+    for (var ki = 0; ki < kongOrder.length; ki++) {
+      var kg = kongOrder[ki], krc = rects[kg], set = kongSet[kg];
+      var body2 = (set['日'] || '') + (set['时'] || '');
+      var bx = krc.right - 12, by = krc.top + 5, hit = null;
+      for (var hh = 0; hh < kongEls.length; hh++) {
+        var rr = kongEls[hh];
+        if (rr.left >= krc.left - 4 && rr.right <= krc.right + 4 && rr.top >= krc.top - 4 && rr.top <= krc.bottom) { hit = rr; break; }
+      }
+      if (hit) { bx = hit.left - 2; by = hit.top; }
+      html += '<span style="position:absolute;left:' + bx + 'px;top:' + by + 'px;transform:translate(-100%,0);white-space:nowrap">' + body2 + '</span>';
     }
     MA_LAYER.innerHTML = html;
     MA_LAYER.style.display = 'block';
