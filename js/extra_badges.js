@@ -263,7 +263,24 @@
       return null;
     }
     function handle(ev) {
-      if (anModal) return;   // 弹窗打开时不接管点击，避免把"关闭"的点击吞掉
+      /* 刚关闭后的冷却期：把所有事件就地吞掉，防止关闭动作穿透到下面宫格，
+         触发内核「宫位详解」弹窗，也防止角标被立刻重新点开 */
+      if (Date.now() < coolUntil) {
+        ev.stopPropagation();
+        if (ev.cancelable) ev.preventDefault();
+        return;
+      }
+      if (anModal) {
+        var card = anModal.querySelector('.qm-an-card');
+        if (card && card.contains(ev.target)) return;   // 卡片内的点击（关闭按钮等）正常放行
+        ev.stopPropagation();                            // 卡片外的点击：吞掉，绝不让它落到宫格上
+        if (ev.cancelable) ev.preventDefault();
+        /* 刚打开的那次手势，后面跟来的 pointerup/touchend 只吞不关 */
+        if (Date.now() - modalOpenedAt < 500) return;
+        /* 卡片外（遮罩）的 touchend 负责关闭；click 只吞不关，避免一次点击触发两次 */
+        if (ev.type !== 'click' && typeof anModal.__qmClose === 'function') anModal.__qmClose(ev);
+        return;
+      }
       var x, y;
       if (ev.changedTouches && ev.changedTouches.length) {
         x = ev.changedTouches[0].clientX; y = ev.changedTouches[0].clientY;
@@ -282,6 +299,10 @@
       lastTap = now;
       showAnGeju(b.g, ev);
     }
+    /* 在 touchstart/pointerdown 就抢先接管：内核宫格的 onclick 在 touchstart 之后的
+       冒泡路径上，晚一步就会连带弹出「宫位详解」，所以必须在按下瞬间拦掉 */
+    document.addEventListener('touchstart', handle, true);
+    document.addEventListener('pointerdown', handle, true);
     document.addEventListener('touchend', handle, true);
     document.addEventListener('click', handle, true);
   }
@@ -671,9 +692,15 @@
   }
 
   var anModal = null;
+  var coolUntil = 0;         // 弹窗关闭后的冷却截止时间（此期间吞掉全部事件）
+  var modalOpenedAt = 0;     // 弹窗刚打开的瞬间，用来吞掉同一次手势剩下的 pointerup/touchend
   function showAnGeju(g, ev) {
     if (ev) { ev.stopPropagation(); ev.preventDefault(); }
-    if (anModal) { anModal.parentNode.removeChild(anModal); anModal = null; }
+    if (anModal) {
+      if (anModal.__qmUnshield) { try { anModal.__qmUnshield(); } catch (x) {} }
+      if (anModal.parentNode) anModal.parentNode.removeChild(anModal);
+      anModal = null;
+    }
     var box = document.createElement('div');
     box.style.cssText = 'position:fixed;left:0;top:0;right:0;bottom:0;background:rgba(0,0,0,.55);' +
       'z-index:100000;display:flex;align-items:center;justify-content:center;' +
@@ -696,16 +723,55 @@
       '</div></div>';
     document.body.appendChild(box);
     anModal = box;
+    modalOpenedAt = Date.now();
+    box.__qmClose = closeIt;
 
+    var unshield = function () {};
     function closeIt(e) {
-      if (e) { e.stopPropagation(); }
-      if (box.parentNode) box.parentNode.removeChild(box);
+      if (e) { e.stopPropagation(); if (e.cancelable) e.preventDefault(); }
+      coolUntil = Date.now() + 700;   // 关闭后 700ms 内所有事件就地吞掉，防止穿透到宫格
+      if (!box.parentNode) return;
       if (anModal === box) anModal = null;
+      /* 不要立刻删：紧接着那次 click 还要靠这层遮罩挡一下，300ms 后再移除并撤掉拦截 */
+      box.style.transition = 'opacity .12s linear';
+      box.style.opacity = '0';
+      box.setAttribute('data-qm-closing', '1');
+      setTimeout(function () {
+        if (box.parentNode) box.parentNode.removeChild(box);
+        unshield();
+      }, 300);
     }
-    /* 遮罩点击关闭 */
-    ['click', 'touchend'].forEach(function (t) {
-      box.addEventListener(t, function (e) { if (e.target === box) closeIt(e); }, true);
+    /* 遮罩/卡片以外的一切触摸，在 document 捕获阶段直接拦掉：
+       既用来关闭弹窗，也保证这次点击不会再落到下面的宫格上（否则会顺手弹出内核宫位详解） */
+    var card = box.querySelector('.qm-an-card');
+    var shieldOff = false;
+    function shield(ev) {
+      if (shieldOff) return;
+      if (Date.now() - modalOpenedAt < 500) {   // 打开弹窗的那一次手势，剩余事件只吞不关
+        ev.stopPropagation();
+        if (ev.cancelable) ev.preventDefault();
+        return;
+      }
+      var t = ev.target;
+      if (card && (t === card || card.contains(t))) return;   // 卡片内部正常处理
+      ev.stopPropagation();
+      if (ev.cancelable) ev.preventDefault();
+      if (ev.type === 'touchend' || ev.type === 'click' || ev.type === 'pointerup') closeIt(ev);
+    }
+    var shieldTypes = ['touchstart', 'touchend', 'pointerdown', 'pointerup', 'click'];
+    ['touchstart', 'touchend', 'pointerdown', 'pointerup', 'click'].forEach(function (t) {
+      window.addEventListener(t, shield, true);
+      document.addEventListener(t, shield, true);
     });
+    unshield = function () {
+      if (shieldOff) return;
+      shieldOff = true;
+      shieldTypes.forEach(function (t) {
+        window.removeEventListener(t, shield, true);
+        document.removeEventListener(t, shield, true);
+      });
+    };
+    box.__qmUnshield = unshield;
     /* 关闭按钮：click 之外再挂 touchend，iOS 上更稳 */
     var btns = box.querySelectorAll('.qm-an-close, .qm-an-close2');
     for (var bi = 0; bi < btns.length; bi++) {
@@ -731,6 +797,14 @@
   function start() {
     buildCtl();
     applyColorMode();
+    if (window.__QM_DBG3 && typeof window.onGongShortPress === 'function' && !window.__qmWrapGong) {
+      window.__qmWrapGong = 1;
+      var origGong = window.onGongShortPress;
+      window.onGongShortPress = function (g) {
+        console.log('QMDBG onGongShortPress(' + g + ') ' + (new Error().stack || '').split('\n').slice(1, 4).join(' <- '));
+        return origGong.apply(this, arguments);
+      };
+    }
     window.__qmAnGeju = showAnGeju;
     var wrap = document.getElementById('panWrap') || document.body;
     new MutationObserver(function () {
