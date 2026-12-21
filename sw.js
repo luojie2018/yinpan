@@ -1,5 +1,5 @@
 /* 离线缓存：首次打开后整包写入本地，之后完全断网也能用 */
-var CACHE = 'yinpan-v1.8.1';
+var CACHE = 'yinpan-v1.8.2';
 
 var ASSETS = [
   './',
@@ -8,6 +8,7 @@ var ASSETS = [
   './manifest.webmanifest',
   './css/yinpan_app.css',
   './css/yinpan_app.min.css',
+  './css/pwa.css',
   './js/qimen_bundle.min.js',
   './js/extra_badges.js',
   './js/gong_detail_data.js',
