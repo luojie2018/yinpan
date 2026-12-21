@@ -331,18 +331,13 @@
       for (var i = 0; i < (zhis || '').length; i++) if (ZHI_GONG[zhis.charAt(i)] === g) h += zhis.charAt(i);
       return h;
     }
-    var dK = cfg.kwD ? hitOf(KM.day) : '', dM = cfg.kwD ? hitOf(KM.dayMa) : '';
-    var hK = cfg.kwH ? hitOf(KM.hour) : '', hM = cfg.kwH ? hitOf(KM.hourMa) : '';
+    var dK = cfg.kwD ? hitOf(KM.day) : '';
+    var hK = cfg.kwH ? hitOf(KM.hour) : '';
     var parts = [];
     if (dK && dK === hK) parts.push(['空', dK, 'var(--c-gold,#d7ba6a)']);
     else {
       if (dK) parts.push(['日空', dK, 'var(--c-gold,#d7ba6a)']);
       if (hK) parts.push(['时空', hK, 'var(--c-gold,#d7ba6a)']);
-    }
-    if (dM && dM === hM) parts.push(['马', dM, '#e06c75']);
-    else {
-      if (dM) parts.push(['日马', dM, '#e06c75']);
-      if (hM) parts.push(['时马', hM, '#e06c75']);
     }
     var out = [];
     for (var i = 0; i < parts.length; i++) {
@@ -471,6 +466,58 @@
     }
   }
 
+  /* ---------- 驿马画到宫格外面（日马 / 时马 各标各的） ---------- */
+  var MA_LAYER = null;
+  var MA_POS = { 4: [0, 0], 9: [0, 1], 2: [0, 2], 3: [1, 0], 7: [1, 2], 8: [2, 0], 1: [2, 1], 6: [2, 2] };
+  function paintMaOutside() {
+    var showD = cfg.kwD && KM && KM.dayMa, showH = cfg.kwH && KM && KM.hourMa;
+    if (!showD && !showH) {
+      if (MA_LAYER && MA_LAYER.parentNode) MA_LAYER.parentNode.removeChild(MA_LAYER);
+      MA_LAYER = null;
+      return;
+    }
+    var gl = 0, gt = 0, gr = 0, gb = 0, first = true, rects = {};
+    for (var g in MA_POS) {
+      var cell = document.getElementById('gong' + g);
+      if (!cell) continue;
+      var r = cell.getBoundingClientRect();
+      if (!r.width) continue;
+      rects[g] = r;
+      gl = first ? r.left : Math.min(gl, r.left);
+      gt = first ? r.top : Math.min(gt, r.top);
+      gr = first ? r.right : Math.max(gr, r.right);
+      gb = first ? r.bottom : Math.max(gb, r.bottom);
+      first = false;
+    }
+    if (first) return;
+    if (!MA_LAYER || !MA_LAYER.parentNode) {
+      MA_LAYER = document.createElement('div');
+      MA_LAYER.id = 'qmMaLayer';
+      MA_LAYER.style.cssText = 'position:fixed;left:0;top:0;width:0;height:0;z-index:99997;pointer-events:none';
+      document.body.appendChild(MA_LAYER);
+    }
+    var html = '', used = {};
+    function add(label, zhi, color) {
+      var g2 = ZHI_GONG[zhi];
+      var rc = rects[g2], pos = MA_POS[g2];
+      if (!rc || !pos) return;
+      var x, y, align;
+      if (pos[0] === 0) { x = (rc.left + rc.right) / 2; y = gt - 15; align = '-50%,0'; }
+      else if (pos[0] === 2) { x = (rc.left + rc.right) / 2; y = gb + 3; align = '-50%,0'; }
+      else { x = pos[1] === 0 ? gl - 4 : gr + 4; y = (rc.top + rc.bottom) / 2 - 7; align = pos[1] === 0 ? '-100%,0' : '0,0'; }
+      /* 日马、时马落在同一宫时上下错开，不叠字 */
+      var n = used[g2] || 0;
+      used[g2] = n + 1;
+      if (n) y += (pos[0] === 0 ? -15 : 15) * n;
+      html += '<span style="position:absolute;left:' + x + 'px;top:' + y + 'px;transform:translate(' + align + ');' +
+        'font-size:11px;line-height:14px;font-weight:600;white-space:nowrap;color:' + color + '">' + label + '</span>';
+    }
+    if (showD) add('日马' + KM.dayMa, KM.dayMa, '#e06c75');
+    if (showH) add('时马' + KM.hourMa, KM.hourMa, '#e5a24b');
+    MA_LAYER.innerHTML = html;
+    MA_LAYER.style.display = 'block';
+  }
+
   function cleanup() {
     [1, 2, 3, 4, 6, 7, 8, 9].forEach(function (g) {
       var cell = document.getElementById('gong' + g);
@@ -484,6 +531,8 @@
         pc.removeAttribute('data-qm-rows');
       }
     });
+    if (MA_LAYER && MA_LAYER.parentNode) MA_LAYER.parentNode.removeChild(MA_LAYER);
+    MA_LAYER = null;
   }
 
   /* ---------- 十二长生状态：改到独立一行，避免压住天干地支 ---------- */
@@ -584,6 +633,7 @@
     });
     rectCache = null;
     applyColorMode();
+    paintMaOutside();
   }
 
   /* 颜色模式：关掉时靠 CSS 覆盖，避免反复重建 DOM */
@@ -917,7 +967,7 @@
     // GEJU_81 / 盘面都可能在渲染后才到，多补几轮
     [200, 600, 1500, 3000, 5000, 8000].forEach(function (ms) { setTimeout(decorate, ms); });
     window.addEventListener('resize', schedule);
-    window.addEventListener('scroll', function () { rectCache = null; }, { passive: true });
+    window.addEventListener('scroll', function () { rectCache = null; paintMaOutside(); }, { passive: true });
     schedule();
   }
 
