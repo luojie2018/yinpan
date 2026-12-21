@@ -254,6 +254,7 @@
       return null;
     }
     function handle(ev) {
+      if (anModal) return;   // 弹窗打开时不接管点击，避免把"关闭"的点击吞掉
       var x, y;
       if (ev.changedTouches && ev.changedTouches.length) {
         x = ev.changedTouches[0].clientX; y = ev.changedTouches[0].clientY;
@@ -643,19 +644,45 @@
     if (ev) { ev.stopPropagation(); ev.preventDefault(); }
     if (anModal) { anModal.parentNode.removeChild(anModal); anModal = null; }
     var box = document.createElement('div');
-    box.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:100000;display:flex;' +
-      'align-items:center;justify-content:center';
-    box.innerHTML = '<div style="position:relative;background:var(--c-bg,#161b22);border-radius:12px;' +
-      'padding:16px 18px;max-width:520px;width:90vw;max-height:80vh;overflow-y:auto;font-size:13px;' +
+    box.style.cssText = 'position:fixed;left:0;top:0;right:0;bottom:0;background:rgba(0,0,0,.55);' +
+      'z-index:100000;display:flex;align-items:center;justify-content:center;' +
+      '-webkit-tap-highlight-color:transparent';
+    box.innerHTML = '<div class="qm-an-card" style="position:relative;background:var(--c-bg,#161b22);' +
+      'border-radius:12px;border:1px solid rgba(255,255,255,.16);padding:12px 16px 16px;max-width:520px;' +
+      'width:90vw;max-height:80vh;overflow-y:auto;-webkit-overflow-scrolling:touch;font-size:13px;' +
       'line-height:1.9;color:var(--c-text,#e6edf3);box-shadow:0 10px 40px rgba(0,0,0,.6)">' +
-      '<span class="qm-an-close" style="position:sticky;top:0;float:right;width:28px;height:28px;' +
-      'line-height:26px;text-align:center;border-radius:50%;background:rgba(255,255,255,.08);' +
-      'cursor:pointer;margin:-6px -8px 0 0">&times;</span>' +
-      '<div class="qm-an-body">' + anGejuHTML(g) + '</div></div>';
+      '<div style="position:sticky;top:0;z-index:6;display:flex;justify-content:flex-end;' +
+      'background:var(--c-bg,#161b22);padding:0 0 4px;margin:-4px 0 2px">' +
+      '<span class="qm-an-close" role="button" aria-label="关闭" style="width:34px;height:34px;' +
+      'line-height:32px;text-align:center;border-radius:50%;background:rgba(255,255,255,.10);' +
+      'border:1px solid rgba(255,255,255,.16);cursor:pointer;font-size:20px;color:var(--c-text,#e6edf3);' +
+      'display:block;flex:0 0 auto;touch-action:manipulation;-webkit-user-select:none;user-select:none">' +
+      '&times;</span></div>' +
+      '<div class="qm-an-body">' + anGejuHTML(g) + '</div>' +
+      '<div style="margin-top:14px;text-align:center">' +
+      '<span class="qm-an-close2" role="button" style="display:inline-block;padding:6px 30px;border-radius:18px;' +
+      'border:1px solid rgba(255,255,255,.2);color:var(--c-text-2,#c9d1d9);font-size:13px;cursor:pointer">关闭</span>' +
+      '</div></div>';
     document.body.appendChild(box);
     anModal = box;
-    box.addEventListener('click', function (e) { if (e.target === box) { box.remove(); anModal = null; } });
-    box.querySelector('.qm-an-close').addEventListener('click', function () { box.remove(); anModal = null; });
+
+    function closeIt(e) {
+      if (e) { e.stopPropagation(); }
+      if (box.parentNode) box.parentNode.removeChild(box);
+      if (anModal === box) anModal = null;
+    }
+    /* 遮罩点击关闭 */
+    ['click', 'touchend'].forEach(function (t) {
+      box.addEventListener(t, function (e) { if (e.target === box) closeIt(e); }, true);
+    });
+    /* 关闭按钮：click 之外再挂 touchend，iOS 上更稳 */
+    var btns = box.querySelectorAll('.qm-an-close, .qm-an-close2');
+    for (var bi = 0; bi < btns.length; bi++) {
+      (function (b) {
+        b.addEventListener('touchend', function (e) { e.stopPropagation(); closeIt(e); }, { passive: false });
+        b.addEventListener('click', function (e) { closeIt(e); });
+      })(btns[bi]);
+    }
 
     if (!window.GEJU_81) {
       var n = 0;
