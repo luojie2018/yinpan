@@ -325,6 +325,10 @@
   var ZHI_GONG = { 子: 1, 丑: 8, 寅: 8, 卯: 3, 辰: 4, 巳: 4, 午: 9, 未: 2, 申: 2, 酉: 7, 戌: 6, 亥: 6 };
 
   function kmText(g) {
+    /* 空亡仍按老样式写在宫格角标里（如「空戌亥」），不画宫外大字 */
+    return kmTextInner(g);
+  }
+  function kmTextInner(g) {
     if (!KM) return '';
     function hitOf(zhis) {
       var h = '';
@@ -470,7 +474,7 @@
   var MA_LAYER = null;
   var MA_POS = { 4: [0, 0], 9: [0, 1], 2: [0, 2], 3: [1, 0], 7: [1, 2], 8: [2, 0], 1: [2, 1], 6: [2, 2] };
   function paintMaOutside() {
-    var showD = cfg.kwD && KM && KM.dayMa, showH = cfg.kwH && KM && KM.hourMa;
+    var showD = cfg.kwD && KM, showH = cfg.kwH && KM;
     if (!showD && !showH) {
       if (MA_LAYER && MA_LAYER.parentNode) MA_LAYER.parentNode.removeChild(MA_LAYER);
       MA_LAYER = null;
@@ -497,29 +501,54 @@
       document.body.appendChild(MA_LAYER);
     }
     var html = '', groups = {}, order = [];
-    function add(label, zhi, color) {
+    /* 每条标记 = 小角标（日/时） + 同样大小的「马」大字 */
+    function line(pr, ch, color) {
+      return '<span style="display:block;line-height:24px;height:24px;white-space:nowrap;color:' + color + '">' +
+        '<span style="font-size:10px;font-weight:700;vertical-align:8px;opacity:.95">' + pr + '</span>' +
+        '<span style="font-size:18px;font-weight:800">' + ch + '</span></span>';
+    }
+    function add(pr, ch, zhi, color) {
       var g2 = ZHI_GONG[zhi];
       if (!rects[g2] || !MA_POS[g2]) return;
       if (!groups[g2]) { groups[g2] = []; order.push(g2); }
-      groups[g2].push('<span style="color:' + color + '">' + label + '</span>');
+      var key = pr + ch;
+      for (var k = 0; k < groups[g2].length; k++) if (groups[g2][k][0] === key) return;
+      groups[g2].push([key, line(pr, ch, color)]);
     }
-    if (showD) add('日马' + KM.dayMa, KM.dayMa, '#e06c75');
-    if (showH) add('时马' + KM.hourMa, KM.hourMa, '#e5a24b');
+    if (KM) {
+      if (cfg.kwD && KM.dayMa) add('日', '马', KM.dayMa, '#e06c75');
+      if (cfg.kwH && KM.hourMa) add('时', '马', KM.hourMa, '#e5a24b');
+    }
     for (var oi = 0; oi < order.length; oi++) {
       var gp = order[oi], rc = rects[gp], pos = MA_POS[gp];
-      var x, y, align;
-      if (pos[0] === 0) { x = (rc.left + rc.right) / 2; y = gt - 15; align = '-50%,0'; }
-      else if (pos[0] === 2) {
-        /* 下排：贴在宫格下沿外侧，左右角分别右/左对齐，避免超出屏幕或压到底部工具条 */
-        y = Math.min(gb + 4, window.innerHeight - 58);
-        if (pos[1] === 0) { x = gl; align = '0,0'; }
-        else if (pos[1] === 2) { x = gr; align = '-100%,0'; }
-        else { x = (rc.left + rc.right) / 2; align = '-50%,0'; }
+      var body = '';
+      for (var li = 0; li < groups[gp].length; li++) body += groups[gp][li][1];
+      var n = groups[gp].length, ih = 24;
+      var x, y, align, ta;
+      if (pos[0] === 0) {
+        /* 上排：贴宫格上沿外侧，与所在宫居中对齐，多条向上叠 */
+        x = (rc.left + rc.right) / 2;
+        y = Math.max(gt - n * ih - 1, 0);
+        align = '-50%,0'; ta = 'center';
+      } else if (pos[0] === 2) {
+        /* 下排：贴宫格下沿外侧，左右角分别靠宫格左右边 */
+        y = Math.min(gb + 3, window.innerHeight - n * ih - 50);
+        if (pos[1] === 0) { x = gl; align = '0,0'; ta = 'left'; }
+        else if (pos[1] === 2) { x = gr; align = '-100%,0'; ta = 'right'; }
+        else { x = (rc.left + rc.right) / 2; align = '-50%,0'; ta = 'center'; }
+      } else {
+        /* 中排：贴宫格左右两侧，垂直居中 */
+        if (pos[1] === 0) {
+          x = gl < 44 ? 3 : gl - 4;
+          align = gl < 44 ? '0,0' : '-100%,0'; ta = 'right';
+        } else {
+          x = (window.innerWidth - gr) < 44 ? window.innerWidth - 3 : gr + 4;
+          align = (window.innerWidth - gr) < 44 ? '-100%,0' : '0,0'; ta = 'left';
+        }
+        y = Math.max((rc.top + rc.bottom) / 2 - n * ih / 2, gt - 4);
       }
-      else { x = pos[1] === 0 ? gl - 4 : gr + 4; y = (rc.top + rc.bottom) / 2 - 7; align = pos[1] === 0 ? '-100%,0' : '0,0'; }
       html += '<span style="position:absolute;left:' + x + 'px;top:' + y + 'px;transform:translate(' + align + ');' +
-        'font-size:11px;line-height:14px;font-weight:600;white-space:nowrap">' +
-        groups[gp].join('<span style="opacity:.55">·</span>') + '</span>';
+        'text-align:' + ta + '">' + body + '</span>';
     }
     MA_LAYER.innerHTML = html;
     MA_LAYER.style.display = 'block';
