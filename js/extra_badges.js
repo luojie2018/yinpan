@@ -697,8 +697,8 @@
     st.textContent =
       '.qm-nocolor .qwx{color:inherit !important}' +
       '.qm-hide-badges .qm-badge{display:none !important}' +
-      /* 隐藏内核自带写在宫格外面的红色「马」标记（马星），改由本插件的日马/时马显示 */
-      '#ma1,#ma2,#ma3,#ma4,#ma5,#ma6,#ma7,#ma8,#ma9,.cx-horse{display:none !important}' +
+      /* 只隐藏内核那个红色「马」字本身（.cx-horse），它的父容器 #maN 还承担布局，不能隐藏 */
+      '.cx-horse{display:none !important}' +
       '#qmCtl{position:fixed;right:8px;bottom:62px;z-index:99999;font-size:12px;' +
         'font-family:inherit;-webkit-tap-highlight-color:transparent}' +
       '#qmCtlBtn{width:34px;height:34px;border-radius:12px;border:1px solid rgba(255,255,255,.18);' +
