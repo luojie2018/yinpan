@@ -133,7 +133,24 @@
     return ZHI.charAt((xun + 10) % 12) + ZHI.charAt((xun + 11) % 12);
   }
 
-  /* 在「四柱」干支行下面补一行空亡；标签格 rowspan 由 2 改成 3 */
+  /* 驿马：申子辰马在寅，寅午戌马在申，巳酉丑马在亥，亥卯未马在巳 */
+  var YIMA = {
+    申: '寅', 子: '寅', 辰: '寅',
+    寅: '申', 午: '申', 戌: '申',
+    巳: '亥', 酉: '亥', 丑: '亥',
+    亥: '巳', 卯: '巳', 未: '巳'
+  };
+  function yiMa(zhi) { return YIMA[(zhi || '').charAt(0)] || ''; }
+
+  function kwCell(label, val) {
+    var td = document.createElement('td');
+    td.style.cssText = 'font-size:12px;line-height:16px;padding:1px 2px;color:var(--c-text-3)';
+    td.innerHTML = '<span style="color:var(--c-text-3)">' + label + '</span> ' +
+      '<span style="color:var(--c-gold)">' + val + '</span>';
+    return td;
+  }
+
+  /* 在「四柱」干支行下面补一行空亡 + 一行日空/时空/日马/时马；标签格 rowspan 由 2 改成 4 */
   function decorateKong() {
     var trs = document.querySelectorAll('table tr');
     for (var i = 0; i < trs.length; i++) {
@@ -144,22 +161,28 @@
       if ((label.textContent || '').trim() !== '四柱') continue;
       if (valRow.children.length !== 4) continue;
 
-      var vals = [], ok = true;
+      var vals = [], raws = [], ok = true;
       for (var j = 0; j < 4; j++) {
         var t = (valRow.children[j].textContent || '').replace(/\s/g, '');
         var kw = kongWang(t.slice(0, 2));
         if (!kw) ok = false;
         vals.push(kw);
+        raws.push(t);
       }
       if (!ok) continue;
 
-      var sig = vals.join('');
-      var next = valRow.nextElementSibling;
-      if (next && next.getAttribute('data-qm-kw') === '1') {
-        if (next.getAttribute('data-qm-sig') === sig) continue;   // 没变就不动 DOM，避免触发循环
-        next.parentNode.removeChild(next);
+      var dayGz = raws[2] || '', hourGz = raws[3] || '';
+      var row_kw = { day: vals[2], hour: vals[3], dayMa: yiMa(dayGz.charAt(1)), hourMa: yiMa(hourGz.charAt(1)) };
+
+      var sig = vals.join('') + '|' + row_kw.day + row_kw.hour + row_kw.dayMa + row_kw.hourMa;
+      var oldKw = valRow.nextElementSibling;
+      var oldMa = oldKw && oldKw.getAttribute('data-qm-kw') === '1' ? oldKw.nextElementSibling : null;
+      if (oldKw && oldKw.getAttribute('data-qm-kw') === '1') {
+        if (oldKw.getAttribute('data-qm-sig') === sig) continue;   // 没变就不动 DOM，避免触发循环
+        if (oldMa && oldMa.getAttribute('data-qm-ma') === '1') oldMa.parentNode.removeChild(oldMa);
+        oldKw.parentNode.removeChild(oldKw);
       }
-      label.setAttribute('rowspan', '3');
+      label.setAttribute('rowspan', '4');
 
       var row = document.createElement('tr');
       row.setAttribute('data-qm-kw', '1');
@@ -175,6 +198,18 @@
         row.appendChild(td);
       }
       valRow.parentNode.insertBefore(row, valRow.nextSibling);
+
+      var maRow = document.createElement('tr');
+      maRow.setAttribute('data-qm-ma', '1');
+      var maHead = document.createElement('td');
+      maHead.textContent = '空马';
+      maHead.style.cssText = 'color:var(--c-gold)';
+      maRow.appendChild(maHead);
+      maRow.appendChild(kwCell('日空', row_kw.day));
+      maRow.appendChild(kwCell('时空', row_kw.hour));
+      maRow.appendChild(kwCell('日马', row_kw.dayMa));
+      maRow.appendChild(kwCell('时马', row_kw.hourMa));
+      row.parentNode.insertBefore(maRow, row.nextSibling);
     }
   }
 
