@@ -381,6 +381,14 @@
         'padding:6px 10px 4px;font-size:12px;line-height:20px;color:var(--c-text-2,#c9d1d9)' +
         ';-webkit-tap-highlight-color:transparent';
       wrap.parentNode.insertBefore(bar, wrap.nextSibling);
+      /* 尽量贴到盘面正下方：插在「移星换斗」按钮组之前 */
+      var host = null, all = wrap.querySelectorAll('*');
+      for (var k = 0; k < all.length; k++) {
+        var el = all[k];
+        if (el.children.length === 0 && (el.textContent || '').trim() === '移星换斗') { host = el; break; }
+      }
+      while (host && host.tagName !== 'TABLE') host = host.parentNode;
+      if (host && host.parentNode && host.previousSibling) host.parentNode.insertBefore(bar, host);
     }
     if (!KM) { bar.style.display = 'none'; return; }
     bar.style.display = 'flex';
