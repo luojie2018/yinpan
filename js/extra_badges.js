@@ -234,7 +234,46 @@
       }
     }
     box.innerHTML = h;
+    bindBadgeTap(box, g);
     return box;
+  }
+
+  /* 宫格内部可能有覆盖层吃掉点击，改为文档级按坐标命中角标区域 */
+  var tapInstalled = false;
+  function bindBadgeTap(box, g) {
+    box.setAttribute('data-qm-g', g);
+    if (tapInstalled) return;
+    tapInstalled = true;
+    var lastTap = 0;
+    function hitBox(x, y) {
+      var list = document.querySelectorAll('.qm-badge[data-qm-g]');
+      for (var i = 0; i < list.length; i++) {
+        var r = list[i].getBoundingClientRect();
+        if (x >= r.left - 6 && x <= r.right + 6 && y >= r.top - 8 && y <= r.bottom + 8) return list[i];
+      }
+      return null;
+    }
+    function handle(ev) {
+      var x, y;
+      if (ev.changedTouches && ev.changedTouches.length) {
+        x = ev.changedTouches[0].clientX; y = ev.changedTouches[0].clientY;
+      } else if (ev.touches && ev.touches.length) {
+        x = ev.touches[0].clientX; y = ev.touches[0].clientY;
+      } else {
+        x = ev.clientX; y = ev.clientY;
+      }
+      if (typeof x !== 'number') return;
+      var b = hitBox(x, y);
+      if (!b) return;
+      ev.stopPropagation();
+      if (ev.cancelable) ev.preventDefault();
+      var now = Date.now();
+      if (now - lastTap < 500) return;
+      lastTap = now;
+      showAnGeju(b.getAttribute('data-qm-g'), ev);
+    }
+    document.addEventListener('touchend', handle, true);
+    document.addEventListener('click', handle, true);
   }
 
   /* ---------- 四柱空亡 ---------- */
